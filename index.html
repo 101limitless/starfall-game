@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>星尘闪避</title>
+  <style>
+    :root {
+      --bg-deep: #071018;
+      --bg-mid: #0d1f2d;
+      --accent: #3ecfbf;
+      --accent-hot: #f0a05a;
+      --danger: #e85d5d;
+      --text: #e8f1f4;
+      --muted: #8aa3b0;
+      --panel: rgba(10, 28, 40, 0.72);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-deep);
+      color: var(--text);
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(ellipse 80% 60% at 50% -10%, #163a4a 0%, transparent 55%),
+        radial-gradient(ellipse 50% 40% at 80% 100%, #1a2a18 0%, transparent 45%),
+        linear-gradient(180deg, #050b11 0%, #0a1822 50%, #071018 100%);
+    }
+
+    .wrap {
+      width: min(96vw, 420px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      animation: rise-in 0.7s ease-out both;
+    }
+
+    @keyframes rise-in {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 0 4px;
+    }
+
+    .brand {
+      font-size: clamp(1.6rem, 6vw, 2rem);
+      letter-spacing: 0.08em;
+      font-weight: 700;
+      background: linear-gradient(120deg, var(--accent), #9fe8de 40%, var(--accent-hot));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: brand-shimmer 4s ease-in-out infinite;
+    }
+
+    @keyframes brand-shimmer {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.25); }
+    }
+
+    .hud {
+      display: flex;
+      gap: 16px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    .hud strong {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stage {
+      position: relative;
+      border-radius: 4px;
+      overflow: hidden;
+      box-shadow:
+        0 0 0 1px rgba(62, 207, 191, 0.22),
+        0 24px 48px rgba(0, 0, 0, 0.45);
+      background: var(--bg-mid);
+      aspect-ratio: 3 / 4;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(5, 12, 18, 0.78);
+      backdrop-filter: blur(4px);
+      text-align: center;
+      padding: 24px;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .overlay h2 {
+      font-size: 1.45rem;
+      letter-spacing: 0.12em;
+      font-weight: 600;
+    }
+
+    .overlay p {
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.5;
+      max-width: 280px;
+    }
+
+    .overlay .score-line {
+      color: var(--accent);
+      font-size: 1.05rem;
+      letter-spacing: 0.06em;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid rgba(62, 207, 191, 0.55);
+      background: linear-gradient(180deg, rgba(62, 207, 191, 0.22), rgba(62, 207, 191, 0.08));
+      color: var(--text);
+      font: inherit;
+      font-size: 0.95rem;
+      letter-spacing: 0.14em;
+      padding: 12px 28px;
+      cursor: pointer;
+      border-radius: 2px;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      background: linear-gradient(180deg, rgba(62, 207, 191, 0.35), rgba(62, 207, 191, 0.14));
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.78rem;
+      letter-spacing: 0.03em;
+      line-height: 1.45;
+      padding: 0 6px;
+    }
+
+    .mobile-pad {
+      display: none;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .mobile-pad button {
+      padding: 16px 0;
+      letter-spacing: 0.2em;
+      font-size: 1rem;
+    }
+
+    .mobile-only-hint { display: none; }
+
+    @media (pointer: coarse) {
+      .mobile-pad { display: grid; }
+      footer .desktop-hint { display: none; }
+      .mobile-only-hint { display: inline; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">星尘闪避</div>
+      <div class="hud">
+        <span>得分 <strong id="score">0</strong></span>
+        <span>最佳 <strong id="best">0</strong></span>
+      </div>
+    </header>
+
+    <div class="stage">
+      <canvas id="game" width="360" height="480"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="overlay-title">星尘闪避</h2>
+        <p id="overlay-desc">左右移动飞船，躲开陨石，拾取星尘。<br />坚持越久，得分越高。</p>
+        <p class="score-line hidden" id="overlay-score"></p>
+        <button type="button" id="start-btn">开始游戏</button>
+      </div>
+    </div>
+
+    <div class="mobile-pad" aria-label="触屏方向键">
+      <button type="button" data-dir="left">◀ 左移</button>
+      <button type="button" data-dir="right">右移 ▶</button>
+    </div>
+
+    <footer>
+      <span class="desktop-hint">← → / A D 移动 · 空格暂停 · Enter 重开 · 也可在画面上拖动</span>
+      <span class="mobile-only-hint">左右按钮或手指拖动飞船 · 点开始重开</span>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const overlay = document.getElementById("overlay");
+      const overlayTitle = document.getElementById("overlay-title");
+      const overlayDesc = document.getElementById("overlay-desc");
+      const overlayScore = document.getElementById("overlay-score");
+      const startBtn = document.getElementById("start-btn");
+
+      const W = canvas.width;
+      const H = canvas.height;
+      const BEST_KEY = "starfall-best";
+
+      let best = Number(localStorage.getItem(BEST_KEY) || 0);
+      bestEl.textContent = String(best);
+
+      const state = {
+        running: false,
+        paused: false,
+        gameOver: false,
+        score: 0,
+        time: 0,
+        shake: 0,
+        keys: { left: false, right: false },
+        ship: { x: W / 2, y: H - 56, r: 14, vx: 0 },
+        rocks: [],
+        stars: [],
+        particles: [],
+        starsBg: [],
+      };
+
+      for (let i = 0; i < 48; i++) {
+        state.starsBg.push({
+          x: Math.random() * W,
+          y: Math.random() * H,
+          s: Math.random() * 1.6 + 0.4,
+          a: Math.random() * 0.6 + 0.2,
+          v: Math.random() * 18 + 8,
+        });
+      }
+
+      function resetGame() {
+        state.score = 0;
+        state.time = 0;
+        state.shake = 0;
+        state.paused = false;
+        state.gameOver = false;
+        state.rocks = [];
+        state.stars = [];
+        state.particles = [];
+        state.ship.x = W / 2;
+        state.ship.vx = 0;
+        scoreEl.textContent = "0";
+      }
+
+      function spawnRock() {
+        const r = 10 + Math.random() * 16;
+        state.rocks.push({
+          x: r + Math.random() * (W - r * 2),
+          y: -r - 10,
+          r,
+          vy: 70 + Math.random() * 50 + state.time * 4,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 3,
+          sides: 5 + Math.floor(Math.random() * 3),
+        });
+      }
+
+      function spawnStar() {
+        state.stars.push({
+          x: 16 + Math.random() * (W - 32),
+          y: -12,
+          r: 7,
+          vy: 55 + Math.random() * 35 + state.time * 2,
+          pulse: Math.random() * Math.PI * 2,
+        });
+      }
+
+      function burst(x, y, color, n = 10) {
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 40 + Math.random() * 120;
+          state.particles.push({
+            x, y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 0.35 + Math.random() * 0.45,
+            max: 0.8,
+            color,
+            size: 1.5 + Math.random() * 2.5,
+          });
+        }
+      }
+
+      function hitTest(a, b) {
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        return dx * dx + dy * dy < (a.r + b.r) * (a.r + b.r);
+      }
+
+      function endGame() {
+        state.running = false;
+        state.gameOver = true;
+        if (state.score > best) {
+          best = state.score;
+          localStorage.setItem(BEST_KEY, String(best));
+          bestEl.textContent = String(best);
+        }
+        overlayTitle.textContent = "飞船坠毁";
+        overlayDesc.textContent = "陨石击中了你。再来一次？";
+        overlayScore.textContent = `本局得分 ${state.score}`;
+        overlayScore.classList.remove("hidden");
+        startBtn.textContent = "再玩一次";
+        overlay.classList.remove("hidden");
+        burst(state.ship.x, state.ship.y, "#e85d5d", 22);
+        state.shake = 10;
+      }
+
+      let rockTimer = 0;
+      let starTimer = 0;
+      let last = 0;
+
+      function update(dt) {
+        if (!state.running || state.paused) {
+          // still animate bg lightly when paused/over via draw only
+          return;
+        }
+
+        state.time += dt;
+        state.shake = Math.max(0, state.shake - dt * 18);
+
+        const ship = state.ship;
+        const accel = 980;
+        const friction = 0.88;
+        if (state.keys.left) ship.vx -= accel * dt;
+        if (state.keys.right) ship.vx += accel * dt;
+        ship.vx *= friction;
+        ship.x += ship.vx * dt;
+        ship.x = Math.max(ship.r + 4, Math.min(W - ship.r - 4, ship.x));
+
+        const difficulty = Math.min(1.8, 1 + state.time / 40);
+        rockTimer -= dt;
+        starTimer -= dt;
+        if (rockTimer <= 0) {
+          spawnRock();
+          rockTimer = Math.max(0.28, 0.85 / difficulty);
+        }
+        if (starTimer <= 0) {
+          spawnStar();
+          starTimer = 1.1 + Math.random() * 0.8;
+        }
+
+        for (const bg of state.starsBg) {
+          bg.y += bg.v * dt * (0.6 + difficulty * 0.3);
+          if (bg.y > H) {
+            bg.y = -2;
+            bg.x = Math.random() * W;
+          }
+        }
+
+        for (let i = state.rocks.length - 1; i >= 0; i--) {
+          const r = state.rocks[i];
+          r.y += r.vy * dt;
+          r.rot += r.vr * dt;
+          if (r.y - r.r > H + 20) {
+            state.rocks.splice(i, 1);
+            continue;
+          }
+          if (hitTest(ship, r)) {
+            endGame();
+            return;
+          }
+        }
+
+        for (let i = state.stars.length - 1; i >= 0; i--) {
+          const s = state.stars[i];
+          s.y += s.vy * dt;
+          s.pulse += dt * 6;
+          if (s.y - s.r > H + 10) {
+            state.stars.splice(i, 1);
+            continue;
+          }
+          if (hitTest(ship, s)) {
+            state.score += 10;
+            scoreEl.textContent = String(state.score);
+            burst(s.x, s.y, "#f0a05a", 12);
+            state.stars.splice(i, 1);
+          }
+        }
+
+        // survival score tick
+        state._acc = (state._acc || 0) + dt;
+        if (state._acc >= 0.5) {
+          state._acc = 0;
+          state.score += 1;
+          scoreEl.textContent = String(state.score);
+        }
+
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.life -= dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 40 * dt;
+          if (p.life <= 0) state.particles.splice(i, 1);
+        }
+      }
+
+      function drawRock(r) {
+        ctx.save();
+        ctx.translate(r.x, r.y);
+        ctx.rotate(r.rot);
+        ctx.beginPath();
+        for (let i = 0; i < r.sides; i++) {
+          const a = (i / r.sides) * Math.PI * 2;
+          const rad = r.r * (0.78 + ((i % 2) * 0.22));
+          const x = Math.cos(a) * rad;
+          const y = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, r.r);
+        g.addColorStop(0, "#6a7a82");
+        g.addColorStop(1, "#2a353c");
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(200,220,230,0.25)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawStarPick(s) {
+        const pulse = 1 + Math.sin(s.pulse) * 0.15;
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.scale(pulse, pulse);
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+          const a2 = a + Math.PI / 5;
+          ctx.lineTo(Math.cos(a) * s.r, Math.sin(a) * s.r);
+          ctx.lineTo(Math.cos(a2) * s.r * 0.42, Math.sin(a2) * s.r * 0.42);
+        }
+        ctx.closePath();
+        ctx.fillStyle = "#f0a05a";
+        ctx.shadowColor = "#f0a05a";
+        ctx.shadowBlur = 12;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawShip() {
+        const s = state.ship;
+        ctx.save();
+        ctx.translate(s.x, s.y);
+
+        // engine flame
+        if (state.running && !state.paused) {
+          const flicker = 0.7 + Math.random() * 0.3;
+          ctx.beginPath();
+          ctx.moveTo(-5, 10);
+          ctx.lineTo(0, 10 + 14 * flicker);
+          ctx.lineTo(5, 10);
+          ctx.closePath();
+          ctx.fillStyle = `rgba(62, 207, 191, ${0.55 * flicker})`;
+          ctx.fill();
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(0, -16);
+        ctx.lineTo(12, 12);
+        ctx.lineTo(0, 6);
+        ctx.lineTo(-12, 12);
+        ctx.closePath();
+        const g = ctx.createLinearGradient(0, -16, 0, 12);
+        g.addColorStop(0, "#9fe8de");
+        g.addColorStop(1, "#2a8f84");
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(232,241,244,0.5)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, -2, 3, 0, Math.PI * 2);
+        ctx.fillStyle = "#f0a05a";
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function draw() {
+        let ox = 0, oy = 0;
+        if (state.shake > 0) {
+          ox = (Math.random() - 0.5) * state.shake;
+          oy = (Math.random() - 0.5) * state.shake;
+        }
+
+        ctx.save();
+        ctx.translate(ox, oy);
+
+        // backdrop
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, "#0a1a26");
+        bg.addColorStop(1, "#050d14");
+        ctx.fillStyle = bg;
+        ctx.fillRect(-4, -4, W + 8, H + 8);
+
+        for (const b of state.starsBg) {
+          ctx.globalAlpha = b.a;
+          ctx.fillStyle = "#cfe8f0";
+          ctx.fillRect(b.x, b.y, b.s, b.s);
+        }
+        ctx.globalAlpha = 1;
+
+        // soft horizon glow
+        const hg = ctx.createRadialGradient(W / 2, H + 40, 10, W / 2, H + 40, 220);
+        hg.addColorStop(0, "rgba(62,207,191,0.12)");
+        hg.addColorStop(1, "transparent");
+        ctx.fillStyle = hg;
+        ctx.fillRect(0, H - 160, W, 160);
+
+        for (const s of state.stars) drawStarPick(s);
+        for (const r of state.rocks) drawRock(r);
+        if (!state.gameOver) drawShip();
+
+        for (const p of state.particles) {
+          ctx.globalAlpha = Math.max(0, p.life / p.max);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        if (state.paused && state.running) {
+          ctx.fillStyle = "rgba(5,12,18,0.45)";
+          ctx.fillRect(0, 0, W, H);
+          ctx.fillStyle = "#e8f1f4";
+          ctx.font = "600 22px Trebuchet MS, Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("已暂停", W / 2, H / 2);
+          ctx.font = "14px Trebuchet MS, Segoe UI, sans-serif";
+          ctx.fillStyle = "#8aa3b0";
+          ctx.fillText("按空格继续", W / 2, H / 2 + 28);
+        }
+
+        ctx.restore();
+      }
+
+      function frame(ts) {
+        if (!last) last = ts;
+        const dt = Math.min(0.033, (ts - last) / 1000);
+        last = ts;
+        update(dt);
+        // keep particles animating a bit after death
+        if (!state.running && state.particles.length) {
+          for (let i = state.particles.length - 1; i >= 0; i--) {
+            const p = state.particles[i];
+            p.life -= dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            if (p.life <= 0) state.particles.splice(i, 1);
+          }
+          state.shake = Math.max(0, state.shake - dt * 18);
+        }
+        draw();
+        requestAnimationFrame(frame);
+      }
+
+      function start() {
+        resetGame();
+        rockTimer = 0.6;
+        starTimer = 1.2;
+        state.running = true;
+        overlay.classList.add("hidden");
+        overlayScore.classList.add("hidden");
+      }
+
+      startBtn.addEventListener("click", start);
+
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "ArrowLeft" || e.code === "KeyA") {
+          state.keys.left = true;
+          e.preventDefault();
+        }
+        if (e.code === "ArrowRight" || e.code === "KeyD") {
+          state.keys.right = true;
+          e.preventDefault();
+        }
+        if (e.code === "Space") {
+          if (state.running) {
+            state.paused = !state.paused;
+            e.preventDefault();
+          }
+        }
+        if (e.code === "Enter") {
+          if (!state.running) start();
+          e.preventDefault();
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        if (e.code === "ArrowLeft" || e.code === "KeyA") state.keys.left = false;
+        if (e.code === "ArrowRight" || e.code === "KeyD") state.keys.right = false;
+      });
+
+      // touch / mobile pad
+      document.querySelectorAll(".mobile-pad [data-dir]").forEach((btn) => {
+        const dir = btn.getAttribute("data-dir");
+        const on = (e) => {
+          e.preventDefault();
+          if (dir === "left") state.keys.left = true;
+          if (dir === "right") state.keys.right = true;
+        };
+        const off = (e) => {
+          e.preventDefault();
+          if (dir === "left") state.keys.left = false;
+          if (dir === "right") state.keys.right = false;
+        };
+        btn.addEventListener("pointerdown", on);
+        btn.addEventListener("pointerup", off);
+        btn.addEventListener("pointerleave", off);
+        btn.addEventListener("pointercancel", off);
+      });
+
+      // drag on canvas
+      let dragging = false;
+      canvas.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        canvas.setPointerCapture(e.pointerId);
+        const rect = canvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * W;
+        state.ship.x = Math.max(state.ship.r, Math.min(W - state.ship.r, x));
+      });
+      canvas.addEventListener("pointermove", (e) => {
+        if (!dragging || !state.running || state.paused) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * W;
+        state.ship.x = Math.max(state.ship.r, Math.min(W - state.ship.r, x));
+        state.ship.vx = 0;
+      });
+      canvas.addEventListener("pointerup", () => { dragging = false; });
+      canvas.addEventListener("pointercancel", () => { dragging = false; });
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
